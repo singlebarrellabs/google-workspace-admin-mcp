@@ -244,6 +244,16 @@ documents (`docs/api/scopes.json`): a scope no enabled API publishes fails the
 test suite, because Google rejects the whole consent request when one scope is
 wrong. `npm run api:scopes` refreshes the snapshot after an API change.
 
+## Rotating the client secret
+
+1. In **APIs & Services → Credentials**, reset the client's secret and copy the
+   new value.
+2. Update `GWS_CLIENT_SECRET`.
+3. Restart the MCP client.
+
+If the server returns `auth_required` afterwards, run
+`google-workspace-admin-mcp auth` to sign in again.
+
 ## Troubleshooting
 
 | Symptom | Cause | Fix |
