@@ -65,7 +65,7 @@ without guessing.
 
 Google is tightening how AI agents reach Workspace data. The relevant facts,
 read against [Google's usage tiers][tiers] and the
-[Workspace AI Tools Addendum][addendum] on 2026-11-27:
+[Workspace AI Tools Addendum][addendum] on 2026-12-18:
 
 - **The APIs here are Workspace APIs.** The Admin SDK is in scope for the
   Addendum, so the "AI agents must use a Google MCP" requirement covers this
@@ -87,7 +87,7 @@ impersonation path, stores no user data, and has no hosted component. That is
 the accurate description of its risk surface; it is not a claim of compliance
 with the Addendum.
 
-Policy reviewed 2026-11-27.
+Policy reviewed 2026-12-18; next review due in January 2027 before 2027-02-01.
 
 [tiers]: https://developers.google.com/workspace/guides/quota-usage-tiers
 [addendum]: https://workspace.google.com/terms/ai-tools/
