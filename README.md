@@ -1,51 +1,63 @@
 # google-workspace-admin-mcp
 
-An MCP server for the **Google Workspace admin plane**: the APIs that manage a
-tenant, not the ones that read a user's mail.
+Model Context Protocol (MCP) server for the Google Workspace admin plane. It
+calls Admin SDK APIs that manage a tenant: Directory, Reports, Vault,
+Cloud Search, Data Transfer, licensing, Groups Settings, and calendar
+resources. For Gmail, Drive, Calendar, or Meet user content, use the companion
+[`google-services-mcp`](https://github.com/singlebarrellabs/google-services-mcp).
 
-> **Status: released.** Eight admin surfaces, 107 tools, published to npm.
-> [`docs/TOOLS.md`](docs/TOOLS.md) lists every tool; [`docs/SETUP.md`](docs/SETUP.md)
-> takes you from a clean Cloud project to a working server.
+Released on npm. [`docs/TOOLS.md`](docs/TOOLS.md) lists every tool;
+[`docs/SETUP.md`](docs/SETUP.md) walks from a clean Cloud project to a working
+server.
 
-Looking for Gmail, Drive, Calendar or Meet? Those are user content, and they live
-in the companion server, [`google-services-mcp`](https://github.com/singlebarrellabs/google-services-mcp).
-This one is the admin plane, and deliberately cannot read them.
+## Requirements
 
-## Why
+- A Google Workspace tenant and an admin account that can grant admin roles.
+- A Google Cloud project with a Desktop-app OAuth client and the consent screen
+  set to **Internal**.
+- Node.js 24 or newer.
+- One credential: the administrator signs in once; the refresh token is stored
+  with owner-only permissions ([`docs/SETUP.md`](docs/SETUP.md#the-seven-day-trap)
+  covers consent-screen status and token lifetime).
 
-Google now ships hosted MCP servers for user surfaces — Gmail, Drive, Calendar.
-Nothing covers the admin surfaces where an administrator actually spends their
-day: who exists, what happened, what is licensed, what must be held or
-transferred. The community servers that touch admin APIs are shallow, stale, or
-built around key files.
+## Install
 
-Admin work is also **sequence** work. "User reports a phishing email" is not one
-API call, it is: find the user, read their recent logins, list their OAuth
-grants, list their app passwords and devices, revoke sessions, then decide
-whether to suspend. Tools alone are not the product; the sequence is. MCP makes
-sequences cheap, which is why this belongs here rather than in a dashboard.
+```bash
+export GWS_CLIENT_ID=...        # Desktop-app OAuth client, Internal consent screen
+export GWS_CLIENT_SECRET=...
+npx --prefer-offline -y google-workspace-admin-mcp@latest auth
+```
 
-## What this is not
+Authorization prints a URL, waits for the loopback callback, and stores the
+refresh token. Then add the server to your client:
 
-**This server cannot read your users' mail.** That is enforced in code, not just
-stated in a README:
+```json
+{
+  "mcpServers": {
+    "gwa": {
+      "command": "npx",
+      "args": ["--prefer-offline", "-y", "google-workspace-admin-mcp@latest"],
+      "env": {
+        "GWS_CLIENT_ID": "…",
+        "GWS_CLIENT_SECRET": "…"
+      }
+    }
+  }
+}
+```
 
-- No service accounts. No key files, no JWT signing, no key rotation.
-- No domain-wide delegation.
-- No impersonation: there is no `as` parameter anywhere, and no credential type
-  that could express one.
-- No user-content APIs: Gmail, Drive, Docs, Sheets, Slides, the Calendar API,
-  Chat, Meet, Keep, Tasks, Forms, YouTube, Classroom, Sites and Apps Script are
-  out of scope, permanently. (Calendar *resources* — the rooms a company books —
-  are admin data and are in scope.)
+That block is the shape Claude Desktop and Claude Code use; OpenCode puts the
+same command under `mcp.servers` in its config. A client launched from a shell
+that already exports the two variables needs no `env` block.
 
-The supported paths for the things people use impersonation for are the audited
-ones: **Vault** for legal holds and eDiscovery, **Data Transfer** for offboarding,
-**Reports** for investigation. That is the whole design.
+The server starts **read-only**: mutating tools are absent, not merely refused.
+Set `GWS_MODE=write` to register them, and `GWS_PASSTHROUGH=on` for the
+allowlisted raw-call tools.
 
-It is also not a GAM replacement. GAM is a scripting language with a decade of
-edge cases; this is a small set of typed tools built to be driven by a model
-without guessing.
+Ask the server for `gws_auth_status` first. It reports the signed-in
+administrator, granted scopes, token expiry, mode, and the edition it probed,
+with the source of that answer. Full walkthrough, environment variables, admin
+roles, and editions: [`docs/SETUP.md`](docs/SETUP.md).
 
 ## Scope
 
@@ -61,109 +73,51 @@ without guessing.
 | Calendar Resources | buildings, rooms, features |
 | Passthrough | one allowlisted raw call per enabled API, for what curated tools miss |
 
-## Compliance posture
-
-Google is tightening how AI agents reach Workspace data. The relevant facts,
-read against [Google's usage tiers][tiers] and the
-[Workspace AI Tools Addendum][addendum] on 2026-12-18:
-
-- **The APIs here are Workspace APIs.** The Admin SDK is in scope for the
-  Addendum, so the "AI agents must use a Google MCP" requirement covers this
-  server's use, not just Gmail and Drive.
-- **Google ships no MCP server for the admin plane.** Directory, Reports,
-  Vault, Cloud Search, Data Transfer and Licensing have no hosted equivalent.
-  There is therefore no compliant path to switch to today.
-- **Admin APIs are not in the first tiering wave.** Tiering started with Gmail,
-  Drive and Calendar. Usage quotas and billing for the admin surfaces are
-  unchanged for now, and enforcement of the MCP requirement has no mechanism
-  here yet.
-- **That is the current state, not a promise.** If Google extends tiering to
-  admin APIs or publishes an admin MCP server, this server's status changes and
-  this section will say so.
-
-If you need a defensible answer for a security review today: this server calls
-Admin SDK REST endpoints with a delegated admin OAuth token, holds no
-impersonation path, stores no user data, and has no hosted component. That is
-the accurate description of its risk surface; it is not a claim of compliance
-with the Addendum.
-
-Policy reviewed 2026-12-18; next review due in January 2027 before 2027-02-01.
-
-[tiers]: https://developers.google.com/workspace/guides/quota-usage-tiers
-[addendum]: https://workspace.google.com/terms/ai-tools/
-
-## Authentication
-
-One credential: a **Desktop-app OAuth client** in your own Cloud project, with
-the consent screen set to **Internal**. The administrator signs in once; the
-refresh token is stored with owner-only permissions.
-
-- No service account, no DWD grant, no key file to rotate.
-- Internal keeps refresh tokens long-lived. A client left in **Testing** expires
-  them after seven days; [`docs/SETUP.md`](docs/SETUP.md#the-seven-day-trap)
-  explains the fix.
-- Scopes are admin-only. Nothing requested grants another user's mail or files.
-
 ## Safety model
 
-- **Read-only by default.** Mutating tools are absent unless writes are enabled.
-- **Confirmation on destructive operations** (suspend, delete, revoke, transfer,
-  hold removal, export creation) — the caller must pass an explicit confirm flag
-  that the tool documents.
-- **Append-only local audit log** of every tool call: timestamp, tool, arguments
-  (secrets redacted), outcome.
-- **Edition-aware errors.** Vault and Cloud Search require Enterprise or
-  Education; Data Transfer is broadly but not universally available. Those
-  tools say so instead of surfacing a bare 403.
+- **Admin OAuth only.** No service accounts, no key files, no domain-wide
+  delegation, no impersonation: there is no `as` parameter anywhere.
+  `test/invariants.test.ts` asserts no registered tool schema has an `as`,
+  `subject`, or `impersonate` parameter.
+- **No user-content APIs.** Gmail, Drive, Docs, Sheets, Slides, the Calendar
+  API, Chat, Meet, Keep, Tasks, Forms, YouTube, Classroom, Sites and Apps
+  Script are out of scope. Calendar resources (rooms and buildings) are admin
+  data and are in scope.
+- **Read-only by default.** Mutating tools are absent unless writes are
+  enabled.
+- **Confirmation on destructive operations** (suspend, delete, revoke,
+  transfer, hold removal, export creation): the caller must pass an explicit
+  confirm flag that the tool documents.
+- **Append-only local audit log** of every tool call: timestamp, tool,
+  access, arguments (secrets redacted), outcome, and duration. For a
+  successful call, `src/server.ts` writes the log after the tool runs; if that
+  write fails, the caller gets an error and the action is not rolled back.
+- **Edition-aware errors.** Vault and Cloud Search require Enterprise,
+  Enterprise Plus, or Education; Data Transfer is broadly but not universally
+  available. Those tools say so instead of surfacing a bare 403.
 
-## Install
-
-```bash
-export GWS_CLIENT_ID=...        # Desktop-app OAuth client, Internal consent screen
-export GWS_CLIENT_SECRET=...
-npx google-workspace-admin-mcp@latest auth
-```
-
-Authorization prints a URL, waits for the loopback callback and stores the
-refresh token. Then add the server to your client:
-
-```json
-{
-  "mcpServers": {
-    "gwa": {
-      "command": "npx",
-      "args": ["-y", "google-workspace-admin-mcp@latest"],
-      "env": {
-        "GWS_CLIENT_ID": "…",
-        "GWS_CLIENT_SECRET": "…"
-      }
-    }
-  }
-}
-```
-
-That block is the shape Claude Desktop and Claude Code use; OpenCode puts the
-same command under `mcp.servers` in its config. A client you launch from a shell
-that already exports the two variables needs no `env` block at all.
-
-The server starts **read-only**: mutating tools are absent, not merely refused.
-Set `GWS_MODE=write` to register them, and `GWS_PASSTHROUGH=on` for the
-allowlisted raw-call tools.
-
-The full walkthrough — six APIs, consent screen, admin roles per surface,
-editions, the seven-day trap — is in [`docs/SETUP.md`](docs/SETUP.md).
+The audited paths for tasks people use impersonation for are Vault (legal
+holds and eDiscovery), Data Transfer (offboarding), and Reports
+(investigation). Usage-tier and compliance notes: [`docs/COMPLIANCE.md`](docs/COMPLIANCE.md).
 
 ## What to ask it
 
-- "Find jane@, list her recent logins, her OAuth grants and her devices." →
-  directory and audit tools, read-only.
-- "Who changed group membership in the last week?" → flattened audit events.
-- "Offboard jane@: revoke app grants, sign out sessions, list devices, then
-  suspend." → the destructive calls each ask for confirmation; run it in write
-  mode.
-- "Which licence seats are unused?" → licence list plus user last-login data.
-- "Can this tenant use Vault?" → `gws_auth_status` reports the edition it probed
+- "Find `user@example.com`, list their recent logins, OAuth grants, and
+  devices." Uses directory and audit tools, read-only.
+- "Who changed group membership in the last week?" Uses flattened audit events.
+- "Offboard `user@example.com`: revoke app grants, sign out sessions, list
+  devices, then suspend." The destructive calls each ask for confirmation; run
+  it in write mode.
+- "Can this tenant use Vault?" `gws_auth_status` reports the edition it probed
   and the source of that answer.
+
+## Troubleshooting
+
+The troubleshooting table is in
+[`docs/SETUP.md`](docs/SETUP.md#troubleshooting): `auth_required`,
+`redirect_uri_mismatch`, `invalid_client`, missing API or role, and
+`edition_unavailable`. Report bugs at
+[the issue tracker](https://github.com/singlebarrellabs/google-workspace-admin-mcp/issues).
 
 ## Development
 
@@ -176,31 +130,14 @@ npm run check   # typecheck, lint, scope check, tests
 `ADMIN_SCOPES`; `npm run check` fails when the two disagree.
 
 Specs live in `openspec/specs/`, one per capability; the archived change that
-produced them is under `openspec/changes/archive/`. OpenSpec is used for
-planning only; tests are the enforcement mechanism.
+produced them is under `openspec/changes/archive/`. No live Workspace tenant is
+needed to contribute. Verification tiers, tenant access levels, redaction rules
+for smoke output, and smoke commands are in
+[`docs/SMOKE-TESTING.md`](docs/SMOKE-TESTING.md). Smoke never runs in CI, and
+the runner refuses when it detects one.
 
-No live Workspace tenant is needed to contribute. Verification tiers, tenant
-access levels, the redaction rules for smoke output and the smoke commands are in
-[`docs/SMOKE-TESTING.md`](docs/SMOKE-TESTING.md). Smoke never runs in CI, and the
-runner refuses when it detects one.
-
-## Releases
-
-Publishing runs from GitHub Actions, never from a laptop:
-
-- **Stable** — a merge to `main` that changes shipping files publishes the next
-  patch to `latest` with provenance, then tags `vX.Y.Z` and opens a GitHub
-  release. A push that only touches `docs/`, `openspec/`, `test/`, `smoke/` or
-  the workflows publishes nothing: it cannot change the tarball.
-- **Preview** — a non-draft PR from this repository publishes
-  `<version>-beta.<run_number>` to the `beta` dist-tag, so a branch is
-  installable before it merges. `v*-beta*` tags and manual runs do the same.
-
-No `NPM_TOKEN` secret is used: npm validates the workflow's OIDC identity
-(trusted publisher bound to this repository and `ci.yml`).
+Release mechanics are in [RELEASING.md](RELEASING.md).
 
 ## License
 
-MIT. Part of the Single Barrel Labs MCP family:
-[`google-services-mcp`](https://github.com/singlebarrellabs/google-services-mcp)
-covers the user plane, this covers the admin plane.
+Released under the MIT license. See [LICENSE](LICENSE).

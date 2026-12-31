@@ -81,8 +81,10 @@ There is no redirect URI to add.
 
 ## 6. Install and configure
 
+Run the package through `npx`:
+
 ```bash
-npm install -g google-workspace-admin-mcp
+npx --prefer-offline -y google-workspace-admin-mcp@latest --version
 ```
 
 Set these in the environment that runs the server:
@@ -104,7 +106,7 @@ never is.
 ## 7. Authorize once
 
 ```bash
-google-workspace-admin-mcp auth
+npx --prefer-offline -y google-workspace-admin-mcp@latest auth
 ```
 
 The command prints a URL, waits for the callback on a loopback port, and stores
@@ -118,7 +120,7 @@ credential.
 ## 8. Verify
 
 ```bash
-google-workspace-admin-mcp --version
+npx --prefer-offline -y google-workspace-admin-mcp@latest --version
 ```
 
 Then ask the server for its status (`gws_auth_status` from a client, or
@@ -140,7 +142,7 @@ to run once.
   "mcpServers": {
     "gwa": {
       "command": "npx",
-      "args": ["-y", "google-workspace-admin-mcp@latest"],
+      "args": ["--prefer-offline", "-y", "google-workspace-admin-mcp@latest"],
       "env": {
         "GWS_CLIENT_ID": "…",
         "GWS_CLIENT_SECRET": "…",
@@ -252,7 +254,8 @@ wrong. `npm run api:scopes` refreshes the snapshot after an API change.
 3. Restart the MCP client.
 
 If the server returns `auth_required` afterwards, run
-`google-workspace-admin-mcp auth` to sign in again.
+`npx --prefer-offline -y google-workspace-admin-mcp@latest auth` to sign in
+again.
 
 ## Troubleshooting
 
